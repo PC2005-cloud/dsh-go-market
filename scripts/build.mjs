@@ -18,9 +18,8 @@ export function catalogRows(rows, workflow, changed = []) {
     throw new Error('cannot-identify-submission');
   if (missing.length === rows.length || missing.length > Math.max(2, Math.floor(rows.length / 20)))
     throw new Error('too-many-missing-pins');
-  for (const { entry, report } of missing) {
+  for (const { entry } of missing) {
     if (submission && changed[0] === 'plugins/' + filename(entry.name)) throw new Error(`unapproved:${entry.name}`);
-    console.warn(`::warning::Omitting ${entry.name}@${entry.version}: ${report.denials[0]}`);
   }
   return rows.filter((row) => !missing.includes(row));
 }
@@ -77,6 +76,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     }
     const selected = catalogRows(rows, workflow, changed);
     const output = build(selected, policy);
+    for (const row of rows) {
+      if (!selected.includes(row)) console.warn(`::warning::Omitting ${row.entry.name}@${row.entry.version}: ${row.report.denials[0]}`);
+    }
     await mkdir('dist', { recursive: true });
     await writeFile('dist/index.json', JSON.stringify(output.index, null, 2) + '\n');
     await writeFile('dist/dsh-go.json', JSON.stringify(output.sidecar, null, 2) + '\n');
