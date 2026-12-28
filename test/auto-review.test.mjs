@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentFlags, reviewUpgrade, submissionContext, remoteHosts } from '../scripts/auto-review.mjs';
+import { checkedIdentity } from '../scripts/ci-entry.mjs';
 import { inspect } from '../scripts/core.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -21,6 +22,9 @@ test('automatic lane accepts stable patch only, not identity changes, new packag
     { entry: { ...entry, version: '1.1.0' } }, { entry: { ...entry, version: '1.0.1-rc.1' } },
     { entry: before }, { release: { ...release, _npmUser: { name: 'other' } } },
     { release: { ...release, repository: { url: homepage + '.evil' } } }, { oldRelease: {} },
+    { flags: ['filesystem'], oldFlags: ['filesystem'] }, { flags: ['network'], oldFlags: ['network'] },
+    { previousFeatures: { features: [] }, features: { features: ['media'] } },
+    { pkg: { peerDependenciesMeta: { lib: { optional: false } } }, oldPackage: {} },
     { flags: ['network'] }, { flags: ['native-code'], oldFlags: ['native-code'] },
     { flags: ['install-scripts'] }, { flags: ['obfuscated'] }, { flags: ['shell'] },
     { pkg: { dependencies: { lib: '1.0.0' } }, oldPackage: {} },
@@ -47,6 +51,27 @@ test('inspect package text and listings, not only executable extensions', () => 
   assert.deepEqual(contentFlags(entry, new Map([['lib/a.js', Buffer.from('export const a = 1;')]])), []);
   assert.ok(contentFlags({}, new Map([['data', Buffer.of(0)]])).includes('binary'));
   assert.ok(remoteHosts(new Map([['a', Buffer.from('https://example.org/path')]])).has('example.org'));
+});
+
+test('network candidates include IPv6 and userinfo, hold dynamic or malformed destinations', () => {
+  const files = new Map([['a', Buffer.from('https://a.invalid@b.invalid/ https://[::1]/ https:// fetch(target)')]]);
+  assert.deepEqual([...remoteHosts(files)], ['b.invalid', '[::1]', '<unknown>']);
+  assert.ok(contentFlags({}, files).includes('network-api'));
+});
+
+test('recheck binds current server-side author and rejects stale SHAs and manual dispatch', async () => {
+  const env = { PR_NUMBER: '42', GITHUB_ACTOR: 'github-actions[bot]', GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_TRIGGERING_ACTOR: 'github-actions[bot]' };
+  const user = { id: 10, login: 'alpha', type: 'User' };
+  const pr = { number: 42, state: 'open', user, head: { sha: 'h', repo: { owner: user } }, base: { sha: 'b', ref: 'main' } };
+  const git = { rest: { pulls: { get: async () => ({ data: pr }) } } };
+  const run = async (e) => submissionContext(await checkedIdentity(git, {}, 'b', 'h', e), changed).author;
+  assert.equal(await run(env), 'alpha');
+  assert.equal(await run({ ...env, GITHUB_ACTOR: 'admin' }), null);
+  assert.equal(await run({ ...env, GITHUB_TRIGGERING_ACTOR: 'admin' }), null);
+  assert.equal(await run({ ...env, GITHUB_EVENT_NAME: 'pull_request_target' }), 'alpha');
+  pr.head.sha = 'stale';
+  await assert.rejects(run(env), /PR changed/);
 });
 
 // Two independently hashed fixture versions exercise the same path as a real PR.

@@ -67,7 +67,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       : [];
     let review;
     if (workflow === 'Check market submission') {
-      const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8'));
+      const event = JSON.parse(Buffer.from(process.env.MARKET_REVIEW_IDENTITY ?? '', 'base64').toString('utf8'));
       review = submissionContext(event, changed);
       const tracked = execFileSync('git', ['ls-files', '--cached', '--', review.path], { encoding: 'utf8' }).trim();
       if (tracked) review.before = JSON.parse(execFileSync('git', ['show', 'HEAD:' + review.path], { encoding: 'utf8' }));

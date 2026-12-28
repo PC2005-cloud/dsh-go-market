@@ -14,6 +14,7 @@ export function contentFlags(entry, files) {
   const check = (value) => {
     if (/[\u200b-\u200d\u2060]{12,}/u.test(value)) hits.add('hidden-text');
     const text = value.normalize('NFKC').replace(/[\u200b-\u200d\u2060\ufeff]/gu, '');
+    if (/\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|axios|got|undici)\b|node:(?:https?|net|tls|dns)\b/i.test(text)) hits.add('network-api');
     secrets ||= /process\.env|private[_-]?key|access[_-]?token|authorization\s*:|document\.cookie|keychain|id_ed25519|\.netrc|credentials\.json/i.test(text);
     network ||= /\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(|node:(?:https?|tls|net|dns)|https?:\/\//i.test(text);
     for (const [id, pattern] of signals) if (pattern.test(text)) hits.add(id);
@@ -35,7 +36,7 @@ function source(repo) {
 }
 
 // Only the trusted base listing may identify the upstream; never trust new PR links.
-export function reviewUpgrade({ before, entry, author, fork, oldRelease, release, oldPackage, pkg, flags, oldFlags, content }) {
+export function reviewUpgrade({ before, entry, author, fork, oldRelease, release, oldPackage, pkg, flags, oldFlags, content, previousFeatures, features }) {
   const reasons = new Set(content);
   if (!before) return [...reasons, 'new-listing'];
   if (!isDeepStrictEqual({ ...before, version: entry.version }, entry)) reasons.add('listing-changed');
@@ -48,12 +49,13 @@ export function reviewUpgrade({ before, entry, author, fork, oldRelease, release
   const publisher = oldRelease?._npmUser?.name;
   if (!publisher || publisher === 'GitHub Actions' || publisher !== release?._npmUser?.name || release?.deprecated)
     reasons.add('publisher-not-verified');
-  for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies', 'bin', 'scripts', 'dsh', 'dshGo']) {
+  for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'bundledDependencies', 'bundleDependencies', 'bin', 'scripts', 'dsh', 'dshGo']) {
     if (!isDeepStrictEqual(oldRelease?.[key], release?.[key]) || !isDeepStrictEqual(oldPackage?.[key], pkg?.[key]))
       reasons.add('manifest-changed');
   }
+  if (!isDeepStrictEqual(previousFeatures, features)) reasons.add('features-changed');
   for (const flag of flags) {
-    if (['install-scripts', 'native-code', 'obfuscated', 'shell'].includes(flag) || !oldFlags.includes(flag)) reasons.add('risk:' + flag);
+    if (['install-scripts', 'native-code', 'obfuscated', 'shell', 'network', 'filesystem'].includes(flag) || !oldFlags.includes(flag)) reasons.add('risk:' + flag);
   }
   return [...reasons];
 }
@@ -69,7 +71,13 @@ export function submissionContext(event, changed, baseEntry) {
 export function remoteHosts(files) {
   const hosts = new Set();
   for (const bytes of files.values()) {
-    for (const match of bytes.toString().matchAll(/(?:https?|wss?):\/\/([a-z0-9.-]+(?::[0-9]+)?)/gi)) hosts.add(match[1].toLowerCase());
+    for (const match of bytes.toString().matchAll(/(?:https?|wss?):\/\/[^\s'"`<>]*/gi)) {
+      try {
+        const url = new URL(match[0]);
+        if (!url.hostname || /[{}$]/.test(url.hostname)) throw new Error('dynamic-host');
+        hosts.add(url.host);
+      } catch { hosts.add('<unknown>'); }
+    }
   }
   return hosts;
 }
