@@ -24,7 +24,13 @@
    # 或 npm run check -- plugins/@someone__dsh-weather.json
    ```
 4. **提交 PR 到 `main`**：每次 PR 仅新增或修改**一个** `plugins/*.json`。升级版本直接修改同一文件的 `version`，不要追加历史版本。
-5. **自动检查与自动合并**：`Check market submission` 在可信 base 上拉取精确 npm tarball 并完成全量校验，通过后自动 squash 合并，无需人工审批。风险特征（如 `network`、`shell`）不会阻止上架，但会如实写入 App 展示。
+5. **先检查，再由维护者批准**：`Check market submission` 在可信 base 上校验精确 npm tarball 和目录。自动检查不证明作者身份。包括机器人升级在内，普通 PR 还必须由市场 CODEOWNER 审核当前改动；新增提交会使过期批准失效。
+
+### 署名和变更授权
+
+- 修改已有条目时，请提供原项目的发布记录或维护者授权。维护者应核对原条目指向的上游、npm 发布者、版本及权限变化，不能用本次 PR 提供的新链接证明其自身归属。来源不明或权限异常时暂缓。
+- 第三方分支使用独立 npm 包名，标题写明维护者和分支身份，摘要注明上游及能否共存，主页链接自己的仓库或 npm 包页面。不要冒充原作者，不以“优化版”“官方版”等模糊署名。
+- 常规更新不得替换原包名或降级。确需回滚或移交维护权时，请说明原因并由仓库维护者独立核验。
 
 ### 最小与完整条目示例
 
@@ -108,9 +114,9 @@
 
 PR 合并到 `main` 后需经过以下链路，通常 **10–20 分钟**内可在线上看到：
 
-1. **自动合并（即时）**：`Check market submission` 通过后由 `GITHUB_TOKEN` 自动 squash 合并（GitHub 规定 `GITHUB_TOKEN` 的合并不会直接触发 `push` 工作流）。
-2. **GitHub Pages 发布（≤10 分钟）**：`Publish market` 工作流每 **10 分钟**定时扫描并重新在线构建部署到 GitHub Pages（维护者也可手动 `workflow_dispatch` 立即发布）。
-3. **Worker / CDN 同步（≤10 分钟）**：`dl.chimneys.ai/market/` 与 `go.chimneys.ai/market/` 的定时同步及缓存 TTL 均为 **10 分钟**。
+1. **合并**：在目录检查通过且维护者批准后，满足分支保护的 PR 才能自动 squash。`GITHUB_TOKEN` 的合并不会直接触发 `push` 工作流。
+2. **GitHub Pages 发布（定时任务可能延迟）**：`Publish market` 工作流每 **10 分钟**定时扫描并重新在线构建部署到 GitHub Pages（维护者也可手动 `workflow_dispatch` 立即发布）。
+3. **Worker / CDN 同步**：`dl.chimneys.ai/market/` 与 `go.chimneys.ai/market/` 约每 **10 分钟**同步，另有 CDN 缓存。
 4. **App 本地缓存（下拉刷新立即生效）**：DSH Go 对官方目录默认缓存 **6 小时**（带 ETag 304 协商）；在插件市场页**下拉刷新**即可立即拉取最新目录。
 
 ---
@@ -182,7 +188,7 @@ npm run watch                               # 查询 dist-tags.latest 并检查�
 
 ## 维护与发布架构
 
-- 默认分支 `main` 启用严格分支保护、auto-merge 与 squash，要求来自 GitHub Actions 的 `market/catalog` 状态检查。由于 `GITHUB_TOKEN` 无法读取仓库分支保护规则，`check.yml` 校验仓库允许 auto-merge、PR 目标为 `main` 且 head 未变更；分支保护由仓库设置持续强制执行。
+- 默认分支 `main` 启用严格分支保护、auto-merge 与 squash，要求来自 GitHub Actions 的 `market/catalog` 状态检查和 1 位 CODEOWNER 的批准，最后推送者不能批准自己的改动。由于 `GITHUB_TOKEN` 无法读取仓库分支保护规则，`check.yml` 校验仓库允许 auto-merge、PR 目标为 `main` 且 head 未变更；分支保护由仓库设置持续强制执行。
 - 单条插件 PR 通过 `pull_request_target` 运行可信 base 的代码，按固定 `base...head` SHA 读取唯一常规 JSON blob，绝不 checkout 或执行 PR 代码；涉及脚本/策略/多文件的维护性 PR 不走自动合并，需维护者审查后合并。
 - 每日 `watch.yml` 扫描 `dist-tags.latest`，为通过检查的新版开单文件升级 PR 并 dispatch `check.yml`。
 - 暂未收录的候选及原因见 `candidates/README.md`。
