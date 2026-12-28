@@ -3,6 +3,7 @@
     "@ccch1mneyyy/dsh-media"
   ],
   "blockedVersions": {
+    "@lingsmallcoder/yg": ["1.7.72-lite.5"],
     "dsh-go-purge": [
       "0.0.0-stage",
       "0.4.2",

@@ -130,6 +130,8 @@ npm run watch                               # 查询 dist-tags.latest 并检查�
 
 `check` 和 `build` 均可附目录参数（例如 `node scripts/check.mjs candidates`）；`check` 另支持直接传单个 `.json` 文件路径。
 
+仅 GitHub 投稿和发布构建会隔离已撤包的旧条目：npm 包或 tarball 返回 404、或精确版本已不存在时，记录警告和拒绝报告，不写入安装索引或 sidecar。投稿本身缺失、无法确认变更文件、其他检查失败或大面积缺包（超过 2 项且超过目录的 5%，或全部缺失）仍阻断构建。仓库保留原清单，恢复后自动重检；本地 `check` / `build` 仍严格报错。
+
 构建绝不消费提交者提供的扫描结果，始终重新下载 tarball、核对 npm SHA-512（对网络抖动/429/5xx 最多自动重试 2 次；packument 上限 25 MiB）、读取包内实际 `package.json` 与文件，再查询 npm 安全公告；不会执行包内脚本，也不解压到宿主路径。生成器直接调用锁文件固定的 `@deepseek-ai/dsh-plugin-market-index@0.2.1-rc.2` 的 `parseMarketIndex` 校验输出。
 
 ---
@@ -144,6 +146,7 @@ npm run watch                               # 查询 dist-tags.latest 并检查�
 | `schema:*` | 缺必填字段、语言键非小写、分类/标签不在枚举中或超出数量上限 | 对照字段表与 10 分类 / 18 标签表；语言键用 `zh` / `en` 而非 `zh-CN` |
 | `version-not-exact` | `version` 写了 `^1.0.0`、`latest` 或非标准 SemVer | 改为 npm 上的精确版本号（如 `1.0.0`） |
 | `version-not-found` | npm 尚未同步或包为私有包 | 用 `npm view <name>@<version> dist.integrity` 确认已公开发布 |
+| `unsafe-prompt-override` | 包内同时出现系统提示词挂钩与已知强制服从指令特征 | 移除强制覆盖安全或授权边界的指令；误报请提交维护者复核 |
 | `license-not-osi` | `package.json` 缺 `license`、非 OSI 许可或带 exception 表达式 | 使用 MIT / Apache-2.0 等 SPDX OSI 开源协议并重新发包 |
 | `not-dsh-bundle` | 缺少 `dsh.bundle.patch` 或其指向的补丁文件不在 tarball 中 | 检查 `package.json` 的 `dsh.bundle.patch`（字符串或非空有序数组）及 `files` 打包列表 |
 | `package-too-large` | tarball 压缩或展开体积超过 50 MiB，或 packument 超过 25 MiB | 排除无关大文件/构建缓存后重新发包 |
